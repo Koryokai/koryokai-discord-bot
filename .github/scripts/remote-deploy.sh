@@ -40,6 +40,16 @@ if ! sudo -n -l systemctl restart "$SERVICE" > /dev/null 2>&1; then
     exit 1
 fi
 
+# 途中で失敗して中途半端な状態にならないよう、先に書き込み権限を確認する
+# (.env はサーバー上で管理するファイルなので対象外)
+not_writable="$({ find "$APP_DIR" -path "$APP_DIR/.env" -prune -o ! -writable -print 2> /dev/null || true; } | head -n 5)"
+if [[ ! -w "$APP_DIR" || -n "$not_writable" ]]; then
+    log "$(id -un) では $APP_DIR 配下に書き込めないファイルがあります"
+    if [[ -n "$not_writable" ]]; then sed 's/^/  /' <<< "$not_writable"; fi
+    log "サーバー上で次を実行して所有者を変更してください: sudo chown -R $(id -un): $APP_DIR"
+    exit 1
+fi
+
 # --- 展開 -------------------------------------------------------------------
 rm -rf "$STAGE_DIR"
 mkdir -p "$STAGE_DIR"
