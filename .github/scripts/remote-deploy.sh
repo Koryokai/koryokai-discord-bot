@@ -33,6 +33,13 @@ if (( node_major < MIN_NODE_MAJOR )); then
     exit 1
 fi
 
+# 再起動できない状態でファイルだけ入れ替えないよう、先に sudo の権限を確認する
+if ! sudo -n -l systemctl restart "$SERVICE" > /dev/null 2>&1; then
+    log "$(id -un) はパスワードなしで「sudo systemctl restart $SERVICE」を実行できません"
+    log "sudoers に次の行を追加してください: $(id -un) ALL=(root) NOPASSWD: $(command -v systemctl) restart $SERVICE"
+    exit 1
+fi
+
 # --- 展開 -------------------------------------------------------------------
 rm -rf "$STAGE_DIR"
 mkdir -p "$STAGE_DIR"
