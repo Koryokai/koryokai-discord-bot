@@ -41,10 +41,18 @@ if ! sudo -n -l systemctl restart "$SERVICE" > /dev/null 2>&1; then
 fi
 
 # 途中で失敗して中途半端な状態にならないよう、先に書き込み権限を確認する
-# (.env はサーバー上で管理するファイルなので対象外)
-not_writable="$({ find "$APP_DIR" -path "$APP_DIR/.env" -prune -o ! -writable -print 2> /dev/null || true; } | head -n 5)"
+# 入れ替えで触るのは APP_DIR 直下の ITEMS と .deploy だけなので、その中のディレクトリだけを確認する
+# (ファイル自体は読み取り専用でも、ディレクトリに書き込めれば mv / rm できる。.git などは対象外)
+check_paths=()
+for item in "${ITEMS[@]}" .deploy; do
+    if [[ -d "$APP_DIR/$item" ]]; then check_paths+=("$APP_DIR/$item"); fi
+done
+not_writable=""
+if (( ${#check_paths[@]} > 0 )); then
+    not_writable="$({ find "${check_paths[@]}" -type d ! -writable -print 2> /dev/null || true; } | head -n 5)"
+fi
 if [[ ! -w "$APP_DIR" || -n "$not_writable" ]]; then
-    log "$(id -un) では $APP_DIR 配下に書き込めないファイルがあります"
+    log "$(id -un) では $APP_DIR 配下に書き込めないディレクトリがあります"
     if [[ -n "$not_writable" ]]; then sed 's/^/  /' <<< "$not_writable"; fi
     log "サーバー上で次を実行して所有者を変更してください: sudo chown -R $(id -un): $APP_DIR"
     exit 1
