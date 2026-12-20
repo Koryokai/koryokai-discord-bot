@@ -78,8 +78,8 @@ $ npm run start
 
 ## デプロイ
 
-mainブランチにマージされると、GitHub Actions ([deploy.yml](.github/workflows/deploy.yml)) が本番サーバーへ自動でデプロイします。  
-Actions タブの「Deploy」から手動で実行することもできます。
+GitHub の Actions タブで「Deploy」ワークフローを選び、「Run workflow」から手動で実行します ([deploy.yml](.github/workflows/deploy.yml))。  
+実行時に選んだブランチの内容がデプロイされます。サーバーへは Cloudflare Tunnel 経由で SSH 接続します。
 
 1. GitHub Actions 上でトランスパイルし、`build` と本番用の `node_modules` を tar.gz にまとめる
 2. SFTP でサーバーのSSHユーザーのホームディレクトリへアップロードする
@@ -110,10 +110,11 @@ sudo chown -R [デプロイユーザー] /opt/KoryokaiBot
 
 GitHub リポジトリの Settings → Environments に `production` を作成し、以下の Secrets を登録する
 
-| Secret | 内容 |
-| --- | --- |
-| `SSH_HOST` | サーバーのホスト名またはIPアドレス |
-| `SSH_PORT` | SSHのポート番号 (省略時は22) |
-| `SSH_USER` | デプロイユーザー名 |
-| `SSH_PRIVATE_KEY` | 上で作成した秘密鍵 (`koryokaibot-deploy`) の中身 |
-| `SSH_KNOWN_HOSTS` | `ssh-keyscan -p [ポート] [ホスト]` の出力 (サーバーのなりすまし対策) |
+| Secret | 必須 | 内容 |
+| --- | --- | --- |
+| `SSH_HOST` | ✅ | Cloudflare Tunnel で公開している SSH のホスト名 |
+| `SSH_USER` | ✅ | デプロイユーザー名 |
+| `SSH_PRIVATE_KEY` | ✅ | 上で作成した秘密鍵 (`koryokaibot-deploy`) の中身 |
+| `SSH_KNOWN_HOSTS` | ✅ | `[ホスト名] [鍵の種類] [公開鍵]` の形式のサーバーのホスト鍵 (サーバーのなりすまし対策)。サーバー上の `/etc/ssh/ssh_host_ed25519_key.pub` の先頭にホスト名を付けたもの |
+| `CF_ACCESS_CLIENT_ID` | | Cloudflare Access でホスト名を保護している場合のみ。サービストークンの Client ID |
+| `CF_ACCESS_CLIENT_SECRET` | | 同上。サービストークンの Client Secret |

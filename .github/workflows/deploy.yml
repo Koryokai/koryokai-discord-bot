@@ -3,18 +3,12 @@
 #   2. SFTP でサーバーへアップロードする
 #   3. SSH でサーバー上のファイルを入れ替え、systemd のサービスを再起動する
 #      (起動に失敗した場合は直前のバージョンへ自動で戻す)
+#
+# サーバーへは Cloudflare Tunnel 経由で SSH 接続する (cloudflared access ssh を ProxyCommand に使用)
+# Actions タブから手動で実行する (実行時に選んだブランチをデプロイする)
 name: Deploy
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "src/**"
-      - "package.json"
-      - "package-lock.json"
-      - "tsconfig.json"
-      - ".github/workflows/deploy.yml"
-      - ".github/scripts/remote-deploy.sh"
   workflow_dispatch:
 
 # デプロイが同時に走らないようにする (実行中のものはキャンセルせず順番待ち)
@@ -29,6 +23,9 @@ env:
   APP_DIR: /opt/KoryokaiBot
   SERVICE_NAME: koryokaibotd
   REMOTE_ARCHIVE: koryokaibot-release.tar.gz # SSH ユーザーのホームディレクトリに置く
+  # https://github.com/cloudflare/cloudflared/releases の cloudflared-linux-amd64
+  CLOUDFLARED_VERSION: 2026.12.0
+  CLOUDFLARED_SHA256: 55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef
 
 jobs:
   deploy:
@@ -64,13 +61,22 @@ jobs:
           tar -czf release.tar.gz build node_modules package.json package-lock.json
           ls -lh release.tar.gz
 
+      - name: cloudflared をインストール
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/cloudflared" \
+            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64"
+          echo "${CLOUDFLARED_SHA256}  $RUNNER_TEMP/cloudflared" | sha256sum -c -
+          sudo install -m 755 "$RUNNER_TEMP/cloudflared" /usr/local/bin/cloudflared
+          cloudflared --version
+
       - name: SSH をセットアップ
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_PORT: ${{ secrets.SSH_PORT }}
           SSH_USER: ${{ secrets.SSH_USER }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
@@ -79,8 +85,8 @@ jobs:
           cat > ~/.ssh/config <<EOF
           Host prod
             HostName ${SSH_HOST}
-            Port ${SSH_PORT:-22}
             User ${SSH_USER}
+            ProxyCommand /usr/local/bin/cloudflared access ssh --hostname %h
             IdentityFile ~/.ssh/deploy_key
             IdentitiesOnly yes
             StrictHostKeyChecking yes
@@ -88,6 +94,12 @@ jobs:
             ConnectTimeout 20
           EOF
           chmod 600 ~/.ssh/config
+          # Cloudflare Access でホスト名を保護している場合はサービストークンを使う
+          # (cloudflared が TUNNEL_SERVICE_TOKEN_ID / SECRET 環境変数を読み取る)
+          if [[ -n "$CF_ACCESS_CLIENT_ID" && -n "$CF_ACCESS_CLIENT_SECRET" ]]; then
+            echo "TUNNEL_SERVICE_TOKEN_ID=$CF_ACCESS_CLIENT_ID" >> "$GITHUB_ENV"
+            echo "TUNNEL_SERVICE_TOKEN_SECRET=$CF_ACCESS_CLIENT_SECRET" >> "$GITHUB_ENV"
+          fi
 
       - name: SFTP でアップロード
         run: |
