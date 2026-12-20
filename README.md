@@ -15,11 +15,11 @@
 
 ## 使用技術
 
-- Node.js v20.15.1
-- TypeScript 5.5.2
+- Node.js v26.15.1
+- TypeScript 6.0.x
 - Discord.js 14.x
 - dotenv
-- ESLint 9.6.0
+- ESLint 10.x
 
 ## 環境構築手順
 

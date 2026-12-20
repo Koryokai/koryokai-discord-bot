@@ -1,4 +1,4 @@
-import { Colors, EmbedBuilder, GuildMember, ModalSubmitInteraction, Role } from "discord.js";
+import { Colors, EmbedBuilder, GuildMember, MessageFlags, ModalSubmitInteraction, Role } from "discord.js";
 import { customConsole } from "../common/customConsole";
 import { CustomId } from "../enum/customId";
 
@@ -23,7 +23,7 @@ export const setInitialRole = async (interaction: ModalSubmitInteraction): Promi
                     .addFields(fields)
                     .setColor(Colors.Yellow)
             ],
-            ephemeral: true,
+            flags: MessageFlags.Ephemeral,
         });
         return;
     }
@@ -61,7 +61,7 @@ export const setInitialRole = async (interaction: ModalSubmitInteraction): Promi
     const configuredRole = guild?.roles.cache.find(role => role.name === "設定済み");
     if (configuredRole) member.roles.add(configuredRole);
 
-    await interaction.reply({ content: "設定が完了しました！", ephemeral: true });
+    await interaction.reply({ content: "設定が完了しました！", flags: MessageFlags.Ephemeral });
 };
 
 const isValid = (fullName: string, familyName: string, givenName: string, graduates: string): boolean => {

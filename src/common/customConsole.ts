@@ -4,7 +4,7 @@ export const customConsole = {
     log: (log: string) => {
         console.log(consoleTimestamp(), log);
     },
-    error: (error: any) => {
-        console.error(consoleTimestamp, error);
+    error: (error: unknown) => {
+        console.error(consoleTimestamp(), error);
     },
 };

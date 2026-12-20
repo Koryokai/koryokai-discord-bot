@@ -5,7 +5,7 @@ import { customConsole } from "../common/customConsole";
 import { Commands } from "../enum/commands";
 
 (async() => {
-    dotenv.config();
+    dotenv.config({ quiet: true });
 
     const commands = [
         {

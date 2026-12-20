@@ -6,7 +6,7 @@ import { customConsole } from './common/customConsole';
 import { Commands } from './enum/commands';
 import { CustomId } from './enum/customId';
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 const client = new Client({
     intents: [
@@ -18,7 +18,7 @@ const client = new Client({
     ],
 });
 
-client.on('ready', () => {
+client.once(Events.ClientReady, () => {
     customConsole.log(`${client.user?.tag}としてログインしました`);
 });
 
@@ -29,7 +29,7 @@ client.on(Events.InteractionCreate, async interaction => {
             try {
                 await setup(interaction);
                 customConsole.log(`スラッシュコマンド"${interaction.commandName}"が完了しました`);
-            } catch (error: any) {
+            } catch (error: unknown) {
                 customConsole.error(error);
             }
         }
@@ -41,7 +41,7 @@ client.on(Events.InteractionCreate, async interaction => {
             try {
                 await register(interaction);
                 customConsole.log(`ボタン"${interaction.customId}"の処理が完了しました`);
-            } catch (error: any) {
+            } catch (error: unknown) {
                 customConsole.error(error);
             }
         }
