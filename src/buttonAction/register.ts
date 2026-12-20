@@ -1,4 +1,4 @@
-import { ButtonInteraction, LabelBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
+import { ButtonInteraction, DiscordjsError, DiscordjsErrorCodes, LabelBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
 import { customConsole } from "../common/customConsole";
 import { CustomId } from "../enum/customId";
 import { setInitialRole } from "../roleEdit/setInitialRole";
@@ -68,6 +68,11 @@ export const register = async (interaction: ButtonInteraction): Promise<void> =>
                 await setInitialRole(i).catch(e => customConsole.error(e));
             });
     } catch (e) {
+        // モーダルが未送信のままタイムアウトした場合は正常系として扱う
+        if (e instanceof DiscordjsError && e.code === DiscordjsErrorCodes.InteractionCollectorError) {
+            customConsole.log("登録モーダルが送信されずにタイムアウトしました");
+            return;
+        }
         customConsole.error(e);
     }
 };
