@@ -1,0 +1,104 @@
+# 本番サーバーへのデプロイ
+#   1. TypeScript をトランスパイルし、本番用の node_modules と合わせて tar.gz にまとめる
+#   2. SFTP でサーバーへアップロードする
+#   3. SSH でサーバー上のファイルを入れ替え、systemd のサービスを再起動する
+#      (起動に失敗した場合は直前のバージョンへ自動で戻す)
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
+      - ".github/workflows/deploy.yml"
+      - ".github/scripts/remote-deploy.sh"
+  workflow_dispatch:
+
+# デプロイが同時に走らないようにする (実行中のものはキャンセルせず順番待ち)
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  APP_DIR: /opt/KoryokaiBot
+  SERVICE_NAME: koryokaibotd
+  REMOTE_ARCHIVE: koryokaibot-release.tar.gz # SSH ユーザーのホームディレクトリに置く
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+
+    steps:
+      - name: リポジトリを取得
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node.js をセットアップ (package.json の volta.node を使用)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          cache: npm
+
+      - name: 依存パッケージをインストール
+        run: npm ci
+
+      - name: Lint
+        run: npx eslint src
+
+      - name: トランスパイル
+        run: npm run compile
+
+      - name: リリース用アーカイブを作成
+        run: |
+          # 開発用パッケージを取り除き、実行に必要なものだけを残す
+          npm prune --omit=dev
+          tar -czf release.tar.gz build node_modules package.json package-lock.json
+          ls -lh release.tar.gz
+
+      - name: SSH をセットアップ
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host prod
+            HostName ${SSH_HOST}
+            Port ${SSH_PORT:-22}
+            User ${SSH_USER}
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            BatchMode yes
+            ConnectTimeout 20
+          EOF
+          chmod 600 ~/.ssh/config
+
+      - name: SFTP でアップロード
+        run: |
+          sftp -b - prod <<EOF
+          put release.tar.gz ${REMOTE_ARCHIVE}
+          EOF
+
+      - name: SSH でファイルを入れ替えてサービスを再起動
+        run: |
+          ssh prod bash -s -- "$REMOTE_ARCHIVE" "$APP_DIR" "$SERVICE_NAME" < .github/scripts/remote-deploy.sh
+
+      - name: SSH 鍵を削除
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

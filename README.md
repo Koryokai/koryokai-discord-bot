@@ -75,3 +75,45 @@ $ npm run start
 3. リモートに開発ブランチをプッシュする
 4. mainブランチに向けてPRを作成し、レビュアーを @t-a-yokohama / アサインを自分に設定する
 5. @t-a-yokohama がマージするのを待つ(自分でマージしない)
+
+## デプロイ
+
+mainブランチにマージされると、GitHub Actions ([deploy.yml](.github/workflows/deploy.yml)) が本番サーバーへ自動でデプロイします。  
+Actions タブの「Deploy」から手動で実行することもできます。
+
+1. GitHub Actions 上でトランスパイルし、`build` と本番用の `node_modules` を tar.gz にまとめる
+2. SFTP でサーバーのSSHユーザーのホームディレクトリへアップロードする
+3. SSH で [remote-deploy.sh](.github/scripts/remote-deploy.sh) を実行し、`/opt/KoryokaiBot` のファイルを入れ替えて `koryokaibotd` を再起動する
+4. 再起動後20秒間サービスが落ちずに動いていれば成功、落ちた場合は直前のバージョンに自動で戻す
+
+サーバー上の `.env` は入れ替えの対象外です。直前のバージョンは `/opt/KoryokaiBot/.deploy/previous` に残ります。
+
+### 初回のみ必要な準備
+
+デプロイ用のSSH鍵を作成し、公開鍵をサーバーのデプロイユーザーの `~/.ssh/authorized_keys` に登録する
+
+```bash
+ssh-keygen -t ed25519 -N "" -C "koryokaibot-deploy" -f ./koryokaibot-deploy
+```
+
+デプロイユーザーが `/opt/KoryokaiBot` に書き込めるようにする (サーバー上で実行)
+
+```bash
+sudo chown -R [デプロイユーザー] /opt/KoryokaiBot
+```
+
+デプロイユーザーがパスワードなしでサービスを再起動できるようにする (サーバー上で `sudo visudo -f /etc/sudoers.d/koryokaibot` を実行し、以下を記述)
+
+```text
+[デプロイユーザー] ALL=(root) NOPASSWD: /usr/bin/systemctl restart koryokaibotd
+```
+
+GitHub リポジトリの Settings → Environments に `production` を作成し、以下の Secrets を登録する
+
+| Secret | 内容 |
+| --- | --- |
+| `SSH_HOST` | サーバーのホスト名またはIPアドレス |
+| `SSH_PORT` | SSHのポート番号 (省略時は22) |
+| `SSH_USER` | デプロイユーザー名 |
+| `SSH_PRIVATE_KEY` | 上で作成した秘密鍵 (`koryokaibot-deploy`) の中身 |
+| `SSH_KNOWN_HOSTS` | `ssh-keyscan -p [ポート] [ホスト]` の出力 (サーバーのなりすまし対策) |
